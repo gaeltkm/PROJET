@@ -19,14 +19,42 @@ from selenium.webdriver.common.by import By
 # ----------------------------- configuration -----------------------------
 
 # put here the links of your two forms
-KOBO_FORM_URL = 'https://ee.kobotoolbox.org/x/REPLACE_ME'
-GOOGLE_FORM_URL = 'https://docs.google.com/forms/d/e/REPLACE_ME/viewform'
+KOBO_FORM_URL = 'https://ee.kobotoolbox.org/x/nBdw1B33'
+GOOGLE_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdSMJgm8zi0LhET2TIIf-jPjCgrpk9MkwiOex4u-RqVZmZmDw/viewform'
 
+VERSION = 'v5 - 11/12/2026 21:30'
 AUTHOR = "N'TCHA TAKOUASSEMA Gael Josaphat"
 GITHUB_URL = 'https://github.com/gaeltkm/projet-data-collection'
 
-DB_FILE = 'vehicles.db'
+# one entry by source : the database, the table inside it, and the csv file
+SOURCES = {
+    'Dakar-Auto': {
+        'db': 'dakar_auto.db',
+        'table': 'dakar_auto_clean',
+        'csv': 'dakar_auto_clean.csv',
+        'url': 'https://dakar-auto.com/senegal/voitures-4',
+        'card': 'div.listing-card',
+        'max_pages': 2780,
+    },
+    'Gaaraas': {
+        'db': 'Gaaraas.db',
+        'table': 'Gaaraas_clean',
+        'csv': 'gaaraas_clean.csv',
+        'url': 'https://www.gaaraas.com/fr/users/dakar-auto',
+        'card': 'a.common-ad-card',
+        'max_pages': 100,
+    },
+}
 BLUE = '#257de0'
+
+# the folder where app.py is : the data files are looked for there, so the application
+# works even if streamlit is launched from another folder
+FOLDER = os.path.dirname(os.path.abspath(__file__))
+
+
+def path_of(name):
+  return os.path.join(FOLDER, name)
+
 
 st.set_page_config(page_title='MY BEST DATA APP', page_icon='🚗', layout='wide')
 
@@ -62,13 +90,14 @@ def get_driver():
 
 # ----------------------------- scraping ----------------------------------
 
-def scrape_dakar_auto(n_pages):
-  """Scrape the announces of dakar-auto.com, page 1 to page n_pages."""
+def scrape_dakar_auto(first_page, last_page):
+  """Scrape the announces of dakar-auto.com, from first_page to last_page."""
   driver = get_driver()
   df = pd.DataFrame()
   bar = st.progress(0, text='scraping in progress...')
 
-  for index_page in range(1, n_pages + 1):
+  total_pages = last_page - first_page + 1
+  for index_page in range(first_page, last_page + 1):
     # url
     url = f'https://dakar-auto.com/senegal/voitures-4?&page={index_page}'
     # launch(open) the page
@@ -80,13 +109,32 @@ def scrape_dakar_auto(n_pages):
     for container in containers:
       try:
         # get the title
-        title = container.find_element(By.CSS_SELECTOR, 'h2.listing-card__header__title a').text.split()
-        #Brand
-        brand = title[0]
-        # Model
-        model = ' '.join(title[1:-1])
+        title = container.find_element(
+            By.CSS_SELECTOR, 'h2.listing-card__header__title a'
+        ).text.split()
+
         # Year
-        year = title[-1]
+        year = title[-1] if title else ''
+
+        # Here, we have some brands with two words in Dakar-Auto
+        two_words = [
+            'Land Rover',
+            'Range Rover',
+            'Mercedes Benz',
+            'Alfa Romeo',
+            'Aston Martin',
+        ]
+
+        # Brand and Model
+        if len(title) >= 2 and ' '.join(title[:2]) in two_words:
+          brand = ' '.join(title[:2])
+          model = ' '.join(title[2:-1]) if len(title) > 3 else ''
+        elif len(title) >= 1:
+          brand = title[0]
+          model = ' '.join(title[1:-1]) if len(title) > 2 else ''
+        else:
+          brand = ''
+          model = ''
 
         # get the category
         category = container.find_element(By.CSS_SELECTOR, 'h4.listing-card__header__category').text.split()
@@ -142,7 +190,9 @@ def scrape_dakar_auto(n_pages):
 
     DF = pd.DataFrame(data)
     df = pd.concat([df, DF], axis=0).reset_index(drop=True)
-    bar.progress(index_page / n_pages, text=f'page {index_page}/{n_pages} - {len(df)} announces')
+    done = index_page - first_page + 1
+    bar.progress(done / total_pages,
+                 text=f'page {index_page} ({done}/{total_pages}) - {len(df)} announces')
     time.sleep(1)
 
   driver.quit()
@@ -150,13 +200,14 @@ def scrape_dakar_auto(n_pages):
   return df
 
 
-def scrape_gaaraas(n_pages):
-  """Scrape the announces of gaaraas.com, page 1 to page n_pages."""
+def scrape_gaaraas(first_page, last_page):
+  """Scrape the announces of gaaraas.com, from first_page to last_page."""
   driver = get_driver()
   df = pd.DataFrame()
   bar = st.progress(0, text='scraping in progress...')
 
-  for index_page in range(1, n_pages + 1):
+  total_pages = last_page - first_page + 1
+  for index_page in range(first_page, last_page + 1):
     # url
     url = f'https://www.gaaraas.com/fr/users/dakar-auto?page={index_page}'
     # launch(open) the page
@@ -174,10 +225,21 @@ def scrape_gaaraas(n_pages):
         title = container.find_element(By.CSS_SELECTOR, 'h4').text.split()
         # Year
         year = title[0] if len(title) > 0 else ''
-        # Brand
-        brand = title[1] if len(title) > 1 else ''
-        # Model
-        model = ' '.join(title[2:])
+        # Here too, some brands have two words
+        two_words = [
+            'Land Rover',
+            'Range Rover',
+            'Mercedes Benz',
+            'Alfa Romeo',
+            'Aston Martin',
+        ]
+        #Brand and Model
+        if ' '.join(title[1:3]) in two_words:
+          brand = ' '.join(title[1:3])
+          model = ' '.join(title[3:])
+        else:
+          brand = title[1] if len(title) > 1 else ''
+          model = ' '.join(title[2:])
         # get the region of sale
         region = container.find_element(By.CSS_SELECTOR, 'div.location').text.strip()
         # get the price
@@ -202,7 +264,9 @@ def scrape_gaaraas(n_pages):
 
     DF = pd.DataFrame(data)
     df = pd.concat([df, DF], axis=0).reset_index(drop=True)
-    bar.progress(index_page / n_pages, text=f'page {index_page}/{n_pages} - {len(df)} announces')
+    done = index_page - first_page + 1
+    bar.progress(done / total_pages,
+                 text=f'page {index_page} ({done}/{total_pages}) - {len(df)} announces')
     time.sleep(1)
 
   driver.quit()
@@ -230,6 +294,7 @@ def clean_data(df):
       'Mercedes‒Benz': 'Mercedes-Benz',
       'Land': 'Land Rover',
       'Range': 'Land Rover',
+    'Range Rover': 'Land Rover',
       'Rover': 'Land Rover',
       'Vw': 'Volkswagen'
   })
@@ -249,52 +314,87 @@ def clean_data(df):
 
 # ----------------------------- database ----------------------------------
 
-def save_to_database(df, table):
-  """Save a dataframe in the SQLite database."""
-  conn = sqlite3.connect(DB_FILE)
-  df.to_sql(table, conn, if_exists='replace', index=False)
+def save_to_database(df, source):
+  """Save a dataframe in the SQLite database of this source."""
+  info = SOURCES[source]
+  conn = sqlite3.connect(path_of(info['db']))
+  df.to_sql(info['table'], conn, if_exists='replace', index=False)
   conn.close()
 
 
-def load_from_database(table):
-  """Read a table of the database. Returns an empty dataframe if it does not exist."""
-  if not os.path.exists(DB_FILE):
-    return pd.DataFrame()
-  conn = sqlite3.connect(DB_FILE)
-  try:
-    df = pd.read_sql_query(f'SELECT * FROM {table}', conn)
-  except:
-    df = pd.DataFrame()
-  conn.close()
-  return df
-
-
-def load_data(table, csv_file):
-  """The data comes from the database, or from the csv file of the notebook."""
-  df = load_from_database(table)
-  if len(df) == 0 and os.path.exists(csv_file):
-    df = pd.read_csv(csv_file)
-  return df
+@st.cache_data(show_spinner='Loading the data...')
+def load_data(source):
+  """The data comes from the database, or from the csv file if the base is missing."""
+  info = SOURCES[source]
+  if os.path.exists(path_of(info['db'])):
+    conn = sqlite3.connect(path_of(info['db']))
+    try:
+      df = pd.read_sql_query(f"SELECT * FROM {info['table']}", conn)
+      conn.close()
+      return df
+    except:
+      conn.close()
+  if os.path.exists(path_of(info['csv'])):
+    return pd.read_csv(path_of(info['csv']))
+  return pd.DataFrame()
 
 
 # ----------------------------- the pages ---------------------------------
 
-def page_scraping(source, n_pages):
+def page_scraping(source, first_page, last_page):
   st.subheader('Scrape data using Selenium - ' + source)
   st.write(f'The application opens the website in a browser, reads the announces of the '
-           f'pages 1 to {n_pages} and saves them in the SQL database.')
+           f'pages {first_page} to {last_page}, cleans them and saves them in the SQL database.')
+  st.caption('The data already in the application were collected with the notebook, on the '
+             'whole website (2780 pages for Dakar-Auto). A scraping launched here replaces '
+             'the table of this source.')
+
+  csv_file = SOURCES[source]['csv']
+
+  with st.expander('Test the browser (open this if the scraping does not work)'):
+    st.write('This test opens the browser and counts the announces on the page 1, '
+             'step by step, so we can see where it stops.')
+    if st.button('Run the test'):
+      card = SOURCES[source]['card']
+      driver = None
+      try:
+        st.write('1. Starting the browser...')
+        driver = get_driver()
+        st.success('The browser starts. Version : '
+                   + str(driver.capabilities.get('browserVersion', 'unknown')))
+        st.write('2. Opening the website...')
+        driver.get(SOURCES[source]['url'])
+        time.sleep(3)
+        st.success('Page opened : ' + driver.title)
+        st.write('3. Looking for the announces...')
+        found = len(driver.find_elements(By.CSS_SELECTOR, card))
+        if found > 0:
+          st.success(f'{found} announces found with the selector {card}. Everything works.')
+        else:
+          st.warning('The page opens but no announce is found. The website may have changed '
+                     'its html, or the page needs more time to load.')
+      except Exception as e:
+        st.error('It stops here : ' + type(e).__name__)
+        st.code(str(e)[:1500])
+      finally:
+        if driver is not None:
+          try:
+            driver.quit()
+          except:
+            pass
 
   if st.button('Scrape now', type='primary'):
     try:
       if source == 'Dakar-Auto':
-        df = scrape_dakar_auto(n_pages)
-        table, csv_file = 'dakar_auto', 'dakar_auto_cleaned.csv'
+        df = scrape_dakar_auto(first_page, last_page)
       else:
-        df = scrape_gaaraas(n_pages)
-        table, csv_file = 'gaaraas', 'gaaraas_cleaned.csv'
+        df = scrape_gaaraas(first_page, last_page)
     except Exception as e:
-      st.error('The scraping did not work : ' + str(e))
-      st.info('On Streamlit Cloud the file packages.txt must contain chromium and chromium-driver.')
+      st.error('The scraping did not work : ' + type(e).__name__)
+      st.code(str(e)[:1500])
+      st.info('Most frequent causes : Google Chrome is not installed on the machine, or the '
+              'version of Chrome and the version of chromedriver do not match. '
+              'On Streamlit Cloud, the file packages.txt must contain chromium and chromium-driver.')
       return
 
     if len(df) == 0:
@@ -303,67 +403,96 @@ def page_scraping(source, n_pages):
 
     raw = df.copy()
     df = clean_data(df)
-    save_to_database(df, table)
-    df.to_csv(csv_file, index=False)
 
-    st.success(f'{len(raw)} announces scraped, {len(df)} after the cleaning, saved in the database.')
+    # the announces already collected must not be lost : the new ones are added to
+    # them and the duplicates are removed
+    before = load_data(source)
+    if len(before) > 0:
+      total = pd.concat([before, df], axis=0).drop_duplicates().reset_index(drop=True)
+    else:
+      total = df
+    added = len(total) - len(before)
+
+    save_to_database(total, source)
+    total.to_csv(path_of(csv_file), index=False)
+    load_data.clear()
+
+    st.success(f'{len(raw)} announces scraped, {len(df)} after the cleaning, '
+               f'{added} new ones added to the database (total : {len(total)}).')
 
     tab1, tab2 = st.tabs(['Cleaned data', 'Raw data'])
     with tab1:
-      st.dataframe(df)
+      st.dataframe(df.head(200))
       st.download_button('Download the cleaned data (csv)',
                          df.to_csv(index=False).encode('utf-8-sig'),
                          csv_file, 'text/csv')
     with tab2:
-      st.dataframe(raw)
+      st.dataframe(raw.head(200))
       st.download_button('Download the raw data (csv)',
                          raw.to_csv(index=False).encode('utf-8-sig'),
                          'raw_' + csv_file, 'text/csv')
   else:
-    table = 'dakar_auto' if source == 'Dakar-Auto' else 'gaaraas'
-    csv_file = 'dakar_auto_cleaned.csv' if source == 'Dakar-Auto' else 'gaaraas_cleaned.csv'
-    df = load_data(table, csv_file)
+    df = load_data(source)
     if len(df) > 0:
       st.info(f'{len(df)} announces are already saved for this source.')
       st.dataframe(df.head(50))
 
 
+
 def page_download():
   st.subheader('Download scraped data')
-  st.write('These files were collected with the no-code tool **Web Scraper** (Chrome extension). '
-           'They are given **without any cleaning**, as asked in the project.')
+  st.write('These files were collected with the no-code tool **Web Scraper** (Chrome extension), '
+           'in the folder `data_webscraper/`. They are given **exactly as exported, without any '
+           'cleaning**, as asked in the project.')
 
-  folder = 'data_webscraper'
+  folder = path_of('data_webscraper')
   if not os.path.exists(folder):
     os.makedirs(folder)
 
-  files = [f for f in sorted(os.listdir(folder)) if f.endswith('.csv')]
+  files = [f for f in sorted(os.listdir(folder)) if f.endswith(('.csv', '.xlsx'))]
   if len(files) == 0:
-    st.warning('No file yet. Put the csv files exported by Web Scraper in the folder '
-               '`data_webscraper/` (the sitemaps to import are in the folder `webscraper/`).')
+    st.warning('No file found in the folder `data_webscraper/`.')
+    st.caption('Folder looked at : ' + folder)
     return
 
   for name in files:
-    st.write('**' + name + '**')
-    df = pd.read_csv(os.path.join(folder, name))
-    st.write(f'{len(df)} lines and {df.shape[1]} columns')
-    st.dataframe(df.head(50))
-    st.download_button('Download ' + name,
-                       df.to_csv(index=False).encode('utf-8-sig'),
-                       name, 'text/csv', key=name)
+    full = os.path.join(folder, name)
+    octets = os.path.getsize(full)
+    size = f'{octets / (1024 * 1024):.1f} MB' if octets > 1024 * 1024 else f'{octets / 1024:.0f} KB'
+    st.write('### ' + name)
+    st.caption(size)
+
+    # only the first lines are read : these files have tens of thousands of rows
+    try:
+      preview = pd.read_csv(full, nrows=100)
+      st.write(f'{preview.shape[1]} columns : ' + ', '.join(preview.columns.astype(str)))
+      st.dataframe(preview)
+      st.caption('Preview of the first 100 rows. The button downloads the complete file.')
+    except Exception as e:
+      st.warning('The preview is not available : ' + str(e))
+
+    # the original file is sent as it is, byte by byte : nothing is re-encoded,
+    # so the user downloads exactly what the no-code tool exported
+    with open(full, 'rb') as f:
+      st.download_button('Download ' + name, f.read(), name, 'text/csv', key=name)
+
+    st.write('---')
 
 
 def page_dashboard(source):
   st.subheader('Dashboard of the data - ' + source)
-
-  if source == 'Dakar-Auto':
-    df = load_data('dakar_auto', 'dakar_auto_cleaned.csv')
-  else:
-    df = load_data('gaaraas', 'gaaraas_cleaned.csv')
+  df = load_data(source)
 
   if len(df) == 0:
-    st.warning('No data for the moment. Use the option "Scrape data using Selenium" first, '
-               'or put the csv file of the notebook next to app.py.')
+    info = SOURCES[source]
+    st.warning('No data found for this source.')
+    st.write('The application looked for these two files, in the folder where `app.py` is:')
+    st.write(f"- `{info['db']}` : " + ('FOUND' if os.path.exists(path_of(info['db'])) else '**NOT FOUND**'))
+    st.write(f"- `{info['csv']}` : " + ('FOUND' if os.path.exists(path_of(info['csv'])) else '**NOT FOUND**'))
+    present = sorted(f for f in os.listdir(FOLDER) if f.endswith(('.db', '.csv')))
+    st.caption('Folder of app.py: ' + FOLDER)
+    st.caption('Data files present here: ' + (', '.join(present) if present else 'none'))
+    st.caption('The names are case sensitive on the server: Gaaraas.db is not gaaraas.db.')
     return
 
   # a filter on the brand
@@ -394,10 +523,14 @@ def page_dashboard(source):
     st.pyplot(fig)
 
   # distribution of the prices
+  # a few announces have a price of several hundred millions, which makes the chart
+  # unreadable, so the 1% most expensive are cut off from this chart only
   with col2:
+    prices = df['Price'].dropna() / 1000000
+    limit = prices.quantile(0.99)
     fig, ax = plt.subplots(figsize=(6, 4))
-    ax.hist(df['Price'].dropna() / 1000000, bins=30, color=BLUE)
-    ax.set_title('Distribution of the prices')
+    ax.hist(prices[prices <= limit], bins=30, color=BLUE)
+    ax.set_title('Distribution of the prices (99% of the announces)')
     ax.set_xlabel('Price in millions of FCFA')
     ax.set_ylabel('Number of announces')
     plt.tight_layout()
@@ -408,7 +541,7 @@ def page_dashboard(source):
   # median price by year
   with col1:
     by_year = df.dropna(subset=['Year', 'Price']).groupby('Year')['Price'].median()
-    by_year = by_year[by_year.index >= 1995]
+    by_year = by_year[(by_year.index >= 1995) & (by_year.index <= 2027)]
     fig, ax = plt.subplots(figsize=(6, 4))
     ax.plot(by_year.index, by_year.values / 1000000, color=BLUE, marker='o')
     ax.set_title('Median price by year of the vehicle')
@@ -420,7 +553,8 @@ def page_dashboard(source):
   # price and mileage
   with col2:
     data_plot = df.dropna(subset=['Price', 'Mileage'])
-    data_plot = data_plot[data_plot['Mileage'] < 600000]
+    data_plot = data_plot[(data_plot['Mileage'] < 600000)
+                          & (data_plot['Price'] <= data_plot['Price'].quantile(0.99))]
     fig, ax = plt.subplots(figsize=(6, 4))
     ax.scatter(data_plot['Mileage'], data_plot['Price'] / 1000000, alpha=0.5, color=BLUE)
     ax.set_title('Price and mileage')
@@ -455,7 +589,9 @@ def page_dashboard(source):
 
   st.write('---')
   st.write('**The data of the dashboard**')
-  st.dataframe(df)
+  st.caption(f'{len(df)} announces selected - the table shows the first 300 of them, '
+             'the button downloads all of them.')
+  st.dataframe(df.head(300))
   st.download_button('Download these data (csv)',
                      df.to_csv(index=False).encode('utf-8-sig'),
                      'dashboard_data.csv', 'text/csv')
@@ -463,55 +599,58 @@ def page_dashboard(source):
 
 def page_database():
   st.subheader('SQL database')
-  st.write('The data scraped are saved in a SQLite database (`vehicles.db`), '
-           'one table for each source. The application reads its data in this database.')
+  st.write('The cleaned data are saved in SQLite: one database by source, with one table '
+           'inside. The application reads its data directly in these bases.')
 
-  if not os.path.exists(DB_FILE):
-    st.warning('The database does not exist yet. Scrape some data first.')
-    return
-
-  conn = sqlite3.connect(DB_FILE)
-  tables = pd.read_sql_query("SELECT name FROM sqlite_master WHERE type='table'", conn)
-
-  if len(tables) == 0:
-    st.warning('The database is empty.')
-    conn.close()
-    return
-
-  # number of lines by table
+  # number of lines in each base
   rows = []
-  for name in tables['name']:
-    n = pd.read_sql_query(f'SELECT COUNT(*) AS n FROM {name}', conn)['n'][0]
-    rows.append({'Table': name, 'Lines': n})
+  for name, info in SOURCES.items():
+    if os.path.exists(path_of(info['db'])):
+      conn = sqlite3.connect(path_of(info['db']))
+      n = pd.read_sql_query(f"SELECT COUNT(*) AS n FROM {info['table']}", conn)['n'][0]
+      conn.close()
+      rows.append({'Source': name, 'Database': info['db'], 'Table': info['table'], 'Lines': n})
+    else:
+      rows.append({'Source': name, 'Database': info['db'], 'Table': info['table'], 'Lines': 0})
   st.dataframe(pd.DataFrame(rows))
 
-  # see one table
-  table = st.selectbox('See a table', tables['name'].tolist())
+  # choose the base to explore
+  source = st.selectbox('See a database', list(SOURCES))
+  info = SOURCES[source]
+  if not os.path.exists(path_of(info['db'])):
+    st.warning('This database does not exist yet. Scrape some data first.')
+    return
+
+  conn = sqlite3.connect(path_of(info['db']))
+  table = info['table']
+
+  st.write(f'**The first 200 lines of `{table}`**')
   st.dataframe(pd.read_sql_query(f'SELECT * FROM {table} LIMIT 200', conn))
 
-  # two examples of SQL queries
   st.write('**Average price by brand**')
-  st.dataframe(pd.read_sql_query(f'''
+  st.dataframe(pd.read_sql_query(f"""
       SELECT Brand,
              COUNT(*) AS announces,
-             ROUND(AVG(Price)) AS average_price
+             ROUND(AVG(Price)) AS average_price,
+             ROUND(AVG(Mileage)) AS average_mileage
       FROM {table}
       WHERE Price IS NOT NULL
       GROUP BY Brand
       ORDER BY announces DESC
       LIMIT 10
-  ''', conn))
+  """, conn))
 
   st.write('**The ten cheapest cars of 2018 and after**')
-  st.dataframe(pd.read_sql_query(f'''
+  st.dataframe(pd.read_sql_query(f"""
       SELECT Brand, Model, Year, Price, Mileage
       FROM {table}
       WHERE Year >= 2018 AND Price IS NOT NULL
       ORDER BY Price ASC
       LIMIT 10
-  ''', conn))
+  """, conn))
 
   conn.close()
+
 
 
 def page_forms():
@@ -554,8 +693,16 @@ st.markdown("""
 # the sidebar
 st.sidebar.title('User Input Features')
 source = st.sidebar.selectbox('Data source', ['Dakar-Auto', 'Gaaraas'])
-n_pages = st.sidebar.number_input('Pages indexes', min_value=1, max_value=200, value=5,
-                                  help='Number of pages to scrape, from the page 1.')
+max_pages = SOURCES[source]['max_pages']
+st.sidebar.write('Pages indexes')
+col_a, col_b = st.sidebar.columns(2)
+first_page = col_a.number_input('First page', min_value=1, max_value=max_pages, value=1, step=1)
+last_page = col_b.number_input('Last page', min_value=1, max_value=max_pages, value=5, step=1)
+if last_page < first_page:
+  st.sidebar.error('The last page must be bigger than the first one.')
+  last_page = first_page
+st.sidebar.caption(f'{last_page - first_page + 1} page(s) to scrape. '
+                   f'This source has {max_pages} pages.')
 option = st.sidebar.selectbox('Options', [
     'Scrape data using Selenium',
     'Download scraped data',
@@ -575,11 +722,13 @@ selenium, pandas, streamlit, matplotlib, sqlite3
 
 **Author**
 {AUTHOR} - [GitHub]({GITHUB_URL})
+
+`{VERSION}`
 """)
 
 # the pages
 if option == 'Scrape data using Selenium':
-  page_scraping(source, int(n_pages))
+  page_scraping(source, int(first_page), int(last_page))
 elif option == 'Download scraped data':
   page_download()
 elif option == 'Dashboard of the data':
