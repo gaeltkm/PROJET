@@ -1,0 +1,82 @@
+{
+  "_id": "dakar_auto_cars_demo",
+  "startUrl": [
+    "https://dakar-auto.com/senegal/voitures-4?&page=[1-20]"
+  ],
+  "selectors": [
+    {
+      "id": "listing",
+      "type": "SelectorElement",
+      "parentSelectors": [
+        "_root"
+      ],
+      "selector": "div.listing-card",
+      "multiple": true,
+      "delay": 0
+    },
+    {
+      "id": "title",
+      "type": "SelectorText",
+      "parentSelectors": [
+        "listing"
+      ],
+      "selector": "h2.listing-card__header__title a",
+      "multiple": false,
+      "regex": "",
+      "delay": 0
+    },
+    {
+      "id": "category",
+      "type": "SelectorText",
+      "parentSelectors": [
+        "listing"
+      ],
+      "selector": "h4.listing-card__header__category",
+      "multiple": false,
+      "regex": "",
+      "delay": 0
+    },
+    {
+      "id": "price",
+      "type": "SelectorText",
+      "parentSelectors": [
+        "listing"
+      ],
+      "selector": "h3.listing-card__header__price",
+      "multiple": false,
+      "regex": "",
+      "delay": 0
+    },
+    {
+      "id": "details",
+      "type": "SelectorText",
+      "parentSelectors": [
+        "listing"
+      ],
+      "selector": "div.listing-card__details",
+      "multiple": false,
+      "regex": "",
+      "delay": 0
+    },
+    {
+      "id": "image",
+      "type": "SelectorImage",
+      "parentSelectors": [
+        "listing"
+      ],
+      "selector": "div.listing-card__aside img",
+      "multiple": false,
+      "delay": 0
+    },
+    {
+      "id": "listing_link",
+      "type": "SelectorLink",
+      "parentSelectors": [
+        "listing"
+      ],
+      "selector": "h2.listing-card__header__title a",
+      "multiple": false,
+      "delay": 0
+    }
+  ]
+}
