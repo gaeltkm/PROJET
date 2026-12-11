@@ -20,7 +20,7 @@ from selenium.webdriver.common.by import By
 
 # put here the links of your two forms
 KOBO_FORM_URL = 'https://ee.kobotoolbox.org/x/nBdw1B33'
-GOOGLE_FORM_URL = 'https://docs.google.com/forms/d/e/REPLACE_ME/viewform'
+GOOGLE_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdSMJgm8zi0LhET2TIIf-jPjCgrpk9MkwiOex4u-RqVZmZmDw/viewform'
 
 AUTHOR = "N'TCHA TAKOUASSEMA Gael Josaphat"
 GITHUB_URL = 'https://github.com/gaeltkm/projet-data-collection'
